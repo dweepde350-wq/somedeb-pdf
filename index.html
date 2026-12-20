@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PDF Watermark Studio</title>
+<meta name="description" content="Add text or logo watermarks to PDF files privately in your browser. Live preview, opacity, rotation, tiling and page selection.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          display: ['"Space Grotesk"', 'Inter', 'system-ui', 'sans-serif'],
+          sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif']
+        }
+      }
+    }
+  };
+</script>
+<style>
+  [hidden] { display: none !important; }
+  :root { color-scheme: light; }
+  /* Layout concept: quiet two-column workbench. Controls on the left, a paper-on-stage live preview on the right (stacked on phones, preview first). */
+  :root {
+    --bg: #F2F6F5;
+    --surface: #FFFFFF;
+    --ink: #12201D;
+    --muted: #566763;
+    --line: #D8E2DF;
+    --accent: #0B7A6E;
+    --accent-ink: #FFFFFF;
+    --accent-soft: #DCF0EC;
+    --danger: #B42318;
+    --danger-soft: #FDEBE9;
+    --stage: #E3EAE8;
+    --shadow: 0 1px 2px rgba(18,32,29,.06), 0 10px 28px -14px rgba(18,32,29,.16);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0E1514; --surface: #161F1E; --ink: #E6EFED; --muted: #93A6A1; --line: #263430;
+      --accent: #3CC2B0; --accent-ink: #04201C; --accent-soft: #143029; --danger: #F97066;
+      --danger-soft: #3A1916; --stage: #0A100F;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.6);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0E1514; --surface: #161F1E; --ink: #E6EFED; --muted: #93A6A1; --line: #263430;
+    --accent: #3CC2B0; --accent-ink: #04201C; --accent-soft: #143029; --danger: #F97066;
+    --danger-soft: #3A1916; --stage: #0A100F;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.6);
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 0 72px;
+  }
+  .wrap { max-width: 72rem; margin-inline: auto; }
+  .text-muted { color: var(--muted); }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+  .label { font-size: .72rem; letter-spacing: .07em; text-transform: uppercase; font-weight: 600; color: var(--muted); }
+  .section + .section { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1.25rem; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+    border-radius: 10px; padding: .5rem .85rem; font-weight: 600; font-size: .875rem;
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer;
+    transition: border-color .15s, background-color .15s;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); padding: .8rem 1.1rem; font-size: 1rem; }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
+  .btn-icon { padding: .4rem; width: 2.1rem; height: 2.1rem; }
+
+  .field {
+    width: 100%; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 10px; padding: .55rem .75rem; font: inherit;
+  }
+  .field::placeholder { color: var(--muted); opacity: .8; }
+  .field[aria-invalid="true"] { border-color: var(--danger); }
+  :where(button, input, label, select, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .field:focus-visible { outline-offset: 0; }
+
+  input[type="range"] { width: 100%; accent-color: var(--accent); height: 1.5rem; }
+  input[type="color"] {
+    width: 2.6rem; height: 2.4rem; padding: 2px; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--surface); cursor: pointer;
+  }
+
+  .opt {
+    display: flex; align-items: center; justify-content: center; gap: .5rem; text-align: center;
+    border: 1px solid var(--line); border-radius: 10px; padding: .6rem .5rem; cursor: pointer;
+    font-weight: 500; font-size: .875rem; background: var(--surface); transition: border-color .15s, background-color .15s;
+  }
+  .opt:hover { border-color: var(--accent); }
+  .opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+  .opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .opt.pos { flex-direction: column; gap: .3rem; padding: .55rem .25rem; font-size: .78rem; }
+  .opt.pos svg { color: var(--muted); }
+  .opt.pos:has(input:checked) svg { color: var(--accent); }
+
+  .drop { border: 1.5px dashed var(--line); border-radius: 14px; transition: border-color .15s, background-color .15s; }
+  .drop.drag { border-color: var(--accent); background: var(--accent-soft); }
+  .drop:has(#pdfInput:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .banner { border: 1px solid var(--danger); background: var(--danger-soft); color: var(--ink); border-radius: 12px; }
+  .banner.info { border-color: var(--accent); background: var(--accent-soft); }
+
+  .stage { background: var(--stage); border-radius: 12px; padding: 1rem; display: flex; justify-content: center; align-items: center; min-height: 18rem; position: relative; }
+  #previewCanvas { display: block; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.12), 0 14px 32px -12px rgba(0,0,0,.35); border-radius: 2px; }
+
+  .site-footer {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: var(--surface); border-top: 1px solid var(--line); color: var(--muted);
+    font-size: .8rem; text-align: center;
+    padding: .65rem max(16px, env(safe-area-inset-right, 0px)) calc(.65rem + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  }
+  .site-footer strong { color: var(--ink); font-weight: 600; }
+
+  .spinner { width: 1rem; height: 1rem; border-radius: 999px; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } .opt, .btn, .drop { transition: none; } }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+
+</head>
+<body>
+<div class="wrap">
+  <header class="flex items-center justify-between gap-4 py-5">
+    <div class="flex items-center gap-3 min-w-0">
+      <span aria-hidden="true" class="grid place-items-center shrink-0" style="width:2.5rem;height:2.5rem;border-radius:10px;background:var(--accent);color:var(--accent-ink)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 16.5 15 12"/></svg>
+      </span>
+      <div class="min-w-0">
+        <h1 class="font-display text-xl font-semibold leading-tight tracking-tight">PDF Watermark Studio</h1>
+        <p class="text-sm text-muted leading-tight">by Somedeb Dey</p>
+      </div>
+    </div>
+    <p class="hidden sm:flex items-center gap-2 text-sm text-muted">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      Processed in your browser. Nothing is uploaded.
+    </p>
+  </header>
+
+  <main class="grid gap-5">
+    <!-- Upload -->
+    <section id="dropzone" class="drop card p-4 sm:p-5" aria-label="PDF upload">
+      <input id="pdfInput" type="file" accept="application/pdf,.pdf" class="sr-only">
+      <div id="emptyState" class="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
+        <span aria-hidden="true" class="grid place-items-center shrink-0" style="width:3rem;height:3rem;border-radius:12px;background:var(--accent-soft);color:var(--accent)">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>
+        </span>
+        <div class="min-w-0 grow">
+          <p class="font-display font-semibold text-lg leading-snug">Drop a PDF here to start</p>
+          <p class="text-sm text-muted">or choose a file from your device. Up to 100 MB.</p>
+        </div>
+        <label for="pdfInput" class="btn btn-primary" style="padding:.6rem 1.1rem;font-size:.9rem">Choose PDF</label>
+      </div>
+      <div id="fileState" class="flex items-center gap-3" hidden>
+        <span aria-hidden="true" class="grid place-items-center shrink-0" style="width:2.75rem;height:2.75rem;border-radius:10px;background:var(--accent-soft);color:var(--accent)">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+        </span>
+        <div class="min-w-0 grow">
+          <p id="fileName" class="font-semibold truncate"></p>
+          <p id="fileMeta" class="text-sm text-muted"></p>
+        </div>
+        <label for="pdfInput" class="btn shrink-0">Replace</label>
+      </div>
+      <p id="loadingState" class="flex items-center gap-3 text-sm text-muted" hidden><span class="spinner" aria-hidden="true"></span> Reading your PDF…</p>
+    </section>
+
+    <div id="banner" class="banner p-3.5 flex items-start gap-3" role="alert" hidden>
+      <p id="bannerText" class="grow text-sm min-w-0" style="overflow-wrap:anywhere"></p>
+      <button id="bannerClose" type="button" class="btn btn-icon shrink-0" aria-label="Dismiss message" style="width:1.8rem;height:1.8rem;padding:.2rem">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+
+    <div class="grid gap-5 lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)] items-start">
+      <!-- Controls -->
+      <div class="order-2 lg:order-1 grid gap-5 min-w-0">
+        <section class="card p-4 sm:p-5" aria-label="Watermark settings">
+          <div class="section">
+            <p class="label mb-2" id="typeLabel">Watermark type</p>
+            <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="typeLabel">
+              <label class="opt"><input type="radio" name="wmType" value="text" id="typeText" class="sr-only" checked> Text watermark</label>
+              <label class="opt"><input type="radio" name="wmType" value="image" id="typeImage" class="sr-only"> Image / logo watermark</label>
+            </div>
+          </div>
+
+          <div class="section" id="textPane">
+            <label class="label block mb-2" for="textInput">Watermark text</label>
+            <input id="textInput" class="field" type="text" maxlength="120" value="CONFIDENTIAL" placeholder="e.g. DRAFT, Do not copy" autocomplete="off">
+            <div class="flex items-center justify-between gap-4 mt-3 flex-wrap">
+              <div class="flex items-center gap-3">
+                <label class="label" for="colorInput">Color</label>
+                <input id="colorInput" type="color" value="#d92d20">
+                <span id="colorHex" class="text-sm text-muted tabular-nums" style="font-variant-numeric:tabular-nums">#D92D20</span>
+              </div>
+              <label class="flex items-center gap-2 text-sm cursor-pointer">
+                <input id="boldChk" type="checkbox" checked style="accent-color:var(--accent);width:1.05rem;height:1.05rem">
+                Bold
+              </label>
+            </div>
+          </div>
+
+          <div class="section" id="imagePane" hidden>
+            <p class="label mb-2">Logo or image</p>
+            <div class="flex items-center gap-3">
+              <div id="imgThumbBox" class="grid place-items-center shrink-0 overflow-hidden" style="width:3.5rem;height:3.5rem;border:1px solid var(--line);border-radius:10px;background:var(--stage)">
+                <img id="imgThumb" alt="" style="max-width:100%;max-height:100%;object-fit:contain" hidden>
+                <svg id="imgThumbIcon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 9"/></svg>
+              </div>
+              <div class="min-w-0 grow">
+                <p id="imgName" class="text-sm truncate text-muted">No image chosen</p>
+                <p class="text-xs text-muted">PNG or JPG. Transparent PNGs work best.</p>
+              </div>
+              <label class="btn shrink-0" for="imgInput">Choose</label>
+              <input id="imgInput" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" class="sr-only">
+            </div>
+            <p id="imgMsg" class="text-sm mt-2" style="color:var(--danger)" role="alert" hidden></p>
+          </div>
+
+          <div class="section grid gap-5">
+            <div>
+              <div class="flex items-baseline justify-between mb-1">
+                <label class="label" for="sizeRange" id="sizeLabel">Font size</label>
+                <output id="sizeVal" for="sizeRange" class="text-sm font-semibold" style="font-variant-numeric:tabular-nums"></output>
+              </div>
+              <input id="sizeRange" type="range" min="8" max="240" step="1" value="64">
+            </div>
+            <div>
+              <div class="flex items-baseline justify-between mb-1">
+                <label class="label" for="opacityRange">Opacity</label>
+                <output id="opacityVal" for="opacityRange" class="text-sm font-semibold" style="font-variant-numeric:tabular-nums"></output>
+              </div>
+              <input id="opacityRange" type="range" min="0" max="100" step="1" value="30">
+            </div>
+            <div>
+              <div class="flex items-baseline justify-between mb-1">
+                <label class="label" for="rotRange">Rotation</label>
+                <output id="rotVal" for="rotRange" class="text-sm font-semibold" style="font-variant-numeric:tabular-nums"></output>
+              </div>
+              <input id="rotRange" type="range" min="-180" max="180" step="1" value="45">
+              <div class="flex flex-wrap gap-2 mt-2">
+                <button type="button" class="btn" id="presetDiag" style="padding:.35rem .7rem;font-size:.8rem">Diagonal 45°</button>
+                <button type="button" class="btn" id="presetNeg" style="padding:.35rem .7rem;font-size:.8rem">−45°</button>
+                <button type="button" class="btn" id="presetZero" style="padding:.35rem .7rem;font-size:.8rem">Horizontal 0°</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card p-4 sm:p-5" aria-label="Placement and pages">
+          <div class="section">
+            <p class="label mb-2" id="posLabel">Position</p>
+            <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="posLabel">
+              <label class="opt pos"><input type="radio" name="pos" value="center" class="sr-only" checked>
+                <svg width="24" height="30" viewBox="0 0 24 30" fill="none" aria-hidden="true"><rect x="1" y="1" width="22" height="28" rx="3" stroke="currentColor" stroke-width="1.5"/><rect x="6.5" y="11.5" width="11" height="7" rx="1.5" fill="currentColor"/></svg>Center</label>
+              <label class="opt pos"><input type="radio" name="pos" value="tl" class="sr-only">
+                <svg width="24" height="30" viewBox="0 0 24 30" fill="none" aria-hidden="true"><rect x="1" y="1" width="22" height="28" rx="3" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="4" width="9" height="6" rx="1.5" fill="currentColor"/></svg>Top left</label>
+              <label class="opt pos"><input type="radio" name="pos" value="tr" class="sr-only">
+                <svg width="24" height="30" viewBox="0 0 24 30" fill="none" aria-hidden="true"><rect x="1" y="1" width="22" height="28" rx="3" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="4" width="9" height="6" rx="1.5" fill="currentColor"/></svg>Top right</label>
+              <label class="opt pos"><input type="radio" name="pos" value="bl" class="sr-only">
+                <svg width="24" height="30" viewBox="0 0 24 30" fill="none" aria-hidden="true"><rect x="1" y="1" width="22" height="28" rx="3" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="20" width="9" height="6" rx="1.5" fill="currentColor"/></svg>Bottom left</label>
+              <label class="opt pos"><input type="radio" name="pos" value="br" class="sr-only">
+                <svg width="24" height="30" viewBox="0 0 24 30" fill="none" aria-hidden="true"><rect x="1" y="1" width="22" height="28" rx="3" stroke="currentColor" stroke-width="1.5"/><rect x="11" y="20" width="9" height="6" rx="1.5" fill="currentColor"/></svg>Bottom right</label>
+              <label class="opt pos"><input type="radio" name="pos" value="tiled" class="sr-only">
+                <svg width="24" height="30" viewBox="0 0 24 30" fill="none" aria-hidden="true"><rect x="1" y="1" width="22" height="28" rx="3" stroke="currentColor" stroke-width="1.5"/><g fill="currentColor"><rect x="4" y="4" width="7" height="5" rx="1"/><rect x="13" y="4" width="7" height="5" rx="1"/><rect x="4" y="12.5" width="7" height="5" rx="1"/><rect x="13" y="12.5" width="7" height="5" rx="1"/><rect x="4" y="21" width="7" height="5" rx="1"/><rect x="13" y="21" width="7" height="5" rx="1"/></g></svg>Tiled</label>
+            </div>
+            <div id="gapRow" class="mt-4" hidden>
+              <div class="flex items-baseline justify-between mb-1">
+                <label class="label" for="gapRange">Tile spacing</label>
+                <output id="gapVal" for="gapRange" class="text-sm font-semibold" style="font-variant-numeric:tabular-nums"></output>
+              </div>
+              <input id="gapRange" type="range" min="0" max="240" step="2" value="40">
+            </div>
+          </div>
+
+          <div class="section">
+            <p class="label mb-2" id="pagesLabel">Pages</p>
+            <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="pagesLabel">
+              <label class="opt"><input type="radio" name="pages" value="all" id="pagesAll" class="sr-only" checked> All pages</label>
+              <label class="opt"><input type="radio" name="pages" value="some" id="pagesSome" class="sr-only"> Specific pages</label>
+            </div>
+            <div id="pagesRow" class="mt-3" hidden>
+              <label class="sr-only" for="pagesInput">Page numbers</label>
+              <input id="pagesInput" class="field" type="text" placeholder="e.g. 1-3, 5" value="1-3, 5" autocomplete="off" inputmode="numeric" aria-describedby="pagesMsg">
+            </div>
+            <p id="pagesMsg" class="text-sm mt-2 text-muted" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section class="grid gap-3" aria-label="Download">
+          <button id="downloadBtn" type="button" class="btn btn-primary w-full" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>
+            <span id="downloadLabel">Download Watermarked PDF</span>
+          </button>
+          <p id="dlStatus" class="text-sm text-muted text-center min-h-[1.25rem]" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <!-- Preview -->
+      <section class="order-1 lg:order-2 lg:sticky lg:top-4 card p-4 min-w-0" aria-label="Live preview">
+        <div class="flex items-center justify-between gap-3 mb-3">
+          <h2 class="font-display font-semibold text-lg">Live preview</h2>
+          <div class="flex items-center gap-2">
+            <button id="prevBtn" type="button" class="btn btn-icon" aria-label="Previous page" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+            </button>
+            <span id="pageLabel" class="text-sm text-muted text-center" style="min-width:5.5rem;font-variant-numeric:tabular-nums">Sample page</span>
+            <button id="nextBtn" type="button" class="btn btn-icon" aria-label="Next page" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="canvasWrap" class="stage">
+          <canvas id="previewCanvas" width="10" height="10" role="img" aria-label="Preview of the page with the watermark applied"></canvas>
+          <div id="previewLoading" class="absolute inset-0 grid place-items-center" style="background:color-mix(in srgb, var(--stage) 70%, transparent)" hidden>
+            <span class="spinner" style="color:var(--accent);width:1.6rem;height:1.6rem" aria-hidden="true"></span>
+          </div>
+        </div>
+        <p id="previewNote" class="text-sm text-muted mt-3 text-center" aria-live="polite"></p>
+      </section>
+    </div>
+  </main>
+</div>
+
+<footer class="site-footer">Developed by <strong>Somedeb Dey</strong></footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- Library check ---------- */
+  var libsOK = typeof PDFLib !== 'undefined' && typeof pdfjsLib !== 'undefined';
+  function showBanner(msg, kind) {
+    $('bannerText').textContent = msg;
+    $('banner').className = 'banner p-3.5 flex items-start gap-3' + (kind === 'info' ? ' info' : '');
+    $('banner').hidden = false;
+  }
+  function hideBanner() { $('banner').hidden = true; }
+  $('bannerClose').addEventListener('click', hideBanner);
+  if (!libsOK) {
+    showBanner('The PDF libraries could not be loaded. Check your connection and reload the page.');
+    $('downloadBtn').disabled = true;
+    return;
+  }
+
+  var PDFDocument = PDFLib.PDFDocument, StandardFonts = PDFLib.StandardFonts, rgb = PDFLib.rgb, degrees = PDFLib.degrees;
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  /* ---------- State ---------- */
+  var STACK = 'Helvetica, Arial, "Liberation Sans", sans-serif';
+  var WINANSI = /^[\x20-\x7E\xA0-\xFF\u2022\u2013\u2014\u2018\u2019\u201A\u201C\u201D\u201E\u2026\u20AC\u2122\u0152\u0153\u0160\u0161\u0178\u017D\u017E\u0192\u02C6\u02DC\u2020\u2021\u2030\u2039\u203A]*$/;
+  var MAX_BYTES = 100 * 1024 * 1024;
+  var rasterOnly = false;
+
+  var S = {
+    pdfBytes: null, pdfDoc: null, fileName: '', fileSize: 0, pageCount: 0, previewPage: 1,
+    type: 'text', text: 'CONFIDENTIAL', bold: true, color: '#d92d20',
+    size: 64, scale: 30, opacity: 30, angle: 45, position: 'center', gap: 40,
+    pagesMode: 'all', pagesText: '1-3, 5',
+    img: null, base: null, busy: false
+  };
+  var renderId = 0, renderTask = null, rafId = 0, resizeTimer = 0;
+
+  var measCtx = document.createElement('canvas').getContext('2d');
+  function textW(t, bold) { // width of text per 1pt of font size
+    measCtx.font = (bold ? 'bold ' : '') + '100px ' + STACK;
+    return measCtx.measureText(t).width / 100;
+  }
+  function isVector(t) { return !rasterOnly && WINANSI.test(t); }
+
+  /* ---------- Pure helpers ---------- */
+  function parsePages(str, total) {
+    var parts = String(str).split(/[,;]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!parts.length) return { error: 'Enter page numbers such as 1-3, 5.' };
+    var set = {};
+    for (var i = 0; i < parts.length; i++) {
+      var m = /^(\d+)\s*(?:[-\u2013]\s*(\d+))?$/.exec(parts[i]);
+      if (!m) return { error: '"' + parts[i] + '" is not a valid page or range. Use a format like 1-3, 5.' };
+      var a = parseInt(m[1], 10), b = m[2] ? parseInt(m[2], 10) : a;
+      if (a < 1 || b < 1) return { error: 'Page numbers start at 1.' };
+      if (a > b) return { error: 'The range ' + parts[i] + ' runs backwards. Write it as ' + b + '-' + a + '.' };
+      if (total && b > total) return { error: 'Page ' + b + ' is outside this PDF, which has ' + total + ' page' + (total === 1 ? '' : 's') + '.' };
+      for (var p = a; p <= b; p++) set[p] = true;
+    }
+    return { pages: Object.keys(set).map(Number).sort(function (x, y) { return x - y; }) };
+  }
+
+  function getSelection() {
+    var total = S.pageCount;
+    if (S.pagesMode === 'all') {
+      var all = [];
+      for (var i = 1; i <= total; i++) all.push(i);
+      return { pages: all };
+    }
+    return parsePages(S.pagesText, total);
+  }
+  function selectionHas(n) {
+    if (!S.pdfDoc) return true;
+    var sel = getSelection();
+    return !!sel.pages && sel.pages.indexOf(n) !== -1;
+  }
+
+  // Visual page coordinates: origin bottom-left, y up, units = PDF points.
+  function computeLayout(vw, vh, wm) {
+    var rad = wm.angle * Math.PI / 180;
+    var c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
+    var bw = wm.w * c + wm.h * s, bh = wm.w * s + wm.h * c;
+    var m = Math.min(vw, vh) * 0.04;
+    switch (wm.position) {
+      case 'tl': return [{ cx: m + bw / 2, cy: vh - m - bh / 2 }];
+      case 'tr': return [{ cx: vw - m - bw / 2, cy: vh - m - bh / 2 }];
+      case 'bl': return [{ cx: m + bw / 2, cy: m + bh / 2 }];
+      case 'br': return [{ cx: vw - m - bw / 2, cy: m + bh / 2 }];
+      case 'tiled': {
+        var stepX = Math.max(bw + wm.gap, 6), stepY = Math.max(bh + wm.gap, 6);
+        var cols = Math.ceil(vw / stepX) + 2, rows = Math.ceil(vh / stepY) + 2;
+        var out = [];
+        for (var j = -rows; j <= rows; j++) {
+          for (var i = -cols; i <= cols; i++) {
+            var cx = vw / 2 + i * stepX + ((j & 1) ? stepX / 2 : 0);
+            var cy = vh / 2 + j * stepY;
+            if (cx + bw / 2 > 0 && cx - bw / 2 < vw && cy + bh / 2 > 0 && cy - bh / 2 < vh) out.push({ cx: cx, cy: cy });
+            if (out.length > 3000) return out;
+          }
+        }
+        return out;
+      }
+      default: return [{ cx: vw / 2, cy: vh / 2 }];
+    }
+  }
+
+  function wmReady() {
+    return S.type === 'text' ? S.text.trim().length > 0 : !!S.img;
+  }
+  function wmDims(vw, textWidth) {
+    if (S.type === 'text') {
+      var t = S.text;
+      var wt = textWidth(t, S.bold) * S.size;
+      if (isVector(t)) return { w: wt, h: S.size * 0.72, mode: 'vector' };
+      return { w: wt + S.size * 0.4, h: S.size * 1.4, mode: 'raster' };
+    }
+    var w = vw * S.scale / 100;
+    return { w: w, h: w * S.img.nh / S.img.nw, mode: 'image' };
+  }
+  function hexToRgb01(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 };
+  }
+  function fmtBytes(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  /* ---------- Loading a PDF ---------- */
+  function setLoading(on) {
+    $('loadingState').hidden = !on;
+    if (on) { $('emptyState').hidden = true; $('fileState').hidden = true; }
+    else { $('emptyState').hidden = !!S.pdfDoc; $('fileState').hidden = !S.pdfDoc; }
+  }
+
+  async function loadFile(file) {
+    if (!file) return;
+    hideBanner();
+    if (file.type && file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) {
+      showBanner('"' + file.name + '" is not a PDF. Choose a file that ends in .pdf.');
+      return;
+    }
+    if (file.size === 0) { showBanner('That file is empty.'); return; }
+    if (file.size > MAX_BYTES) { showBanner('That PDF is ' + fmtBytes(file.size) + '. Files over 100 MB are too large to process in the browser.'); return; }
+
+    setLoading(true);
+    var doc = null;
+    try {
+      var buf = await file.arrayBuffer();
+      var head = '';
+      var headBytes = new Uint8Array(buf, 0, Math.min(1024, buf.byteLength));
+      for (var i = 0; i < headBytes.length; i++) head += String.fromCharCode(headBytes[i]);
+      if (head.indexOf('%PDF-') === -1) throw { kind: 'invalid' };
+
+      try {
+        doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
+      } catch (e) {
+        if (e && e.name === 'PasswordException') throw { kind: 'password' };
+        throw { kind: 'invalid' };
+      }
+      // pdf-lib must also be able to open it for editing (it refuses encrypted files).
+      try {
+        await PDFDocument.load(new Uint8Array(buf.slice(0)), { updateMetadata: false });
+      } catch (e) {
+        if (e && (e.name === 'EncryptedPDFError' || /encrypt/i.test(e.message || ''))) throw { kind: 'encrypted' };
+        throw { kind: 'unsupported' };
+      }
+
+      if (S.pdfDoc) { try { S.pdfDoc.destroy(); } catch (e2) {} }
+      S.pdfBytes = new Uint8Array(buf);
+      S.pdfDoc = doc;
+      S.fileName = file.name;
+      S.fileSize = file.size;
+      S.pageCount = doc.numPages;
+      S.previewPage = 1;
+      $('fileName').textContent = file.name;
+      $('fileMeta').textContent = doc.numPages + ' page' + (doc.numPages === 1 ? '' : 's') + ' \u00B7 ' + fmtBytes(file.size);
+      setLoading(false);
+      $('dlStatus').textContent = '';
+      refresh(true);
+    } catch (err) {
+      if (doc && doc !== S.pdfDoc) { try { doc.destroy(); } catch (e3) {} }
+      setLoading(false);
+      var k = err && err.kind;
+      if (k === 'password') showBanner('This PDF is password protected. Remove the password in your PDF viewer, then upload it again.');
+      else if (k === 'encrypted') showBanner('This PDF is encrypted or has editing restrictions, so it cannot be modified here. Save an unrestricted copy and try again.');
+      else if (k === 'invalid') showBanner('This file could not be read as a PDF. It may be damaged or not a real PDF.');
+      else if (k === 'unsupported') showBanner('This PDF uses features that cannot be edited here. Try re-saving it with "Print to PDF" and upload that copy.');
+      else showBanner('Something went wrong while reading the file. Please try another PDF.');
+    }
+  }
+
+  /* ---------- Loading the logo image ---------- */
+  async function loadImage(file) {
+    var msg = $('imgMsg');
+    msg.hidden = true;
+    if (!file) return;
+    try {
+      var buf = await file.arrayBuffer();
+      var u = new Uint8Array(buf);
+      var kind = null;
+      if (u[0] === 0x89 && u[1] === 0x50 && u[2] === 0x4E && u[3] === 0x47) kind = 'png';
+      else if (u[0] === 0xFF && u[1] === 0xD8) kind = 'jpg';
+      if (!kind) throw new Error('type');
+      var url = URL.createObjectURL(new Blob([u], { type: kind === 'png' ? 'image/png' : 'image/jpeg' }));
+      var el = new Image();
+      await new Promise(function (res, rej) { el.onload = res; el.onerror = rej; el.src = url; });
+      if (S.img && S.img.url) URL.revokeObjectURL(S.img.url);
+      S.img = { el: el, bytes: u, kind: kind, nw: el.naturalWidth, nh: el.naturalHeight, name: file.name, url: url };
+      $('imgThumb').src = url;
+      $('imgThumb').hidden = false;
+      $('imgThumbIcon').hidden = true;
+      $('imgName').textContent = file.name;
+      $('imgName').style.color = 'var(--ink)';
+      refresh();
+    } catch (e) {
+      msg.textContent = 'That image could not be used. Choose a PNG or JPG file.';
+      msg.hidden = false;
+    }
+  }
+
+  /* ---------- Preview ---------- */
+  function fitSize(aspect) {
+    var wrap = $('canvasWrap');
+    var avail = Math.max(200, wrap.clientWidth - 32);
+    var maxH = Math.max(320, window.innerHeight * 0.7);
+    var w = Math.min(avail, maxH * aspect, 760);
+    return { w: Math.round(w), h: Math.round(w / aspect) };
+  }
+
+  function drawSamplePage(off, k) {
+    var c = off.getContext('2d');
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, off.width, off.height);
+    c.fillStyle = '#E3E8E7';
+    function bar(x, y, w, h) { c.fillRect(x * k, y * k, w * k, h * k); }
+    bar(56, 64, 220, 18);
+    bar(56, 100, 483, 7);
+    var y = 130;
+    for (var i = 0; i < 9; i++) { bar(56, y, i % 4 === 3 ? 330 : 483, 6); y += 16; }
+    bar(56, y + 14, 150, 12);
+    y += 44;
+    for (var j = 0; j < 11; j++) { bar(56, y, j % 5 === 4 ? 280 : 483, 6); y += 16; }
+    c.fillStyle = '#D5DCDA';
+    c.fillRect(56 * k, (y + 18) * k, 483 * k, 90 * k);
+    y += 128;
+    for (var n = 0; n < 6; n++) { bar(56, y, n % 3 === 2 ? 240 : 483, 6); y += 16; }
+  }
+
+  async function renderBase() {
+    var id = ++renderId;
+    var cv = $('previewCanvas');
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    $('previewLoading').hidden = !S.pdfDoc;
+    try {
+      var off = document.createElement('canvas');
+      var vw, vh;
+      if (!S.pdfDoc) {
+        vw = 595; vh = 842;
+        var f = fitSize(vw / vh);
+        off.width = Math.round(f.w * dpr); off.height = Math.round(f.h * dpr);
+        drawSamplePage(off, off.width / vw);
+        cv.style.width = f.w + 'px'; cv.style.height = f.h + 'px';
+      } else {
+        var page = await S.pdfDoc.getPage(S.previewPage);
+        if (id !== renderId) return;
+        var vp1 = page.getViewport({ scale: 1 });
+        vw = vp1.width; vh = vp1.height;
+        var fs = fitSize(vw / vh);
+        var vp = page.getViewport({ scale: fs.w * dpr / vw });
+        off.width = Math.round(vp.width); off.height = Math.round(vp.height);
+        var octx = off.getContext('2d');
+        octx.fillStyle = '#ffffff'; octx.fillRect(0, 0, off.width, off.height);
+        if (renderTask) { try { renderTask.cancel(); } catch (e) {} }
+        renderTask = page.render({ canvasContext: octx, viewport: vp });
+        await renderTask.promise;
+        if (id !== renderId) return;
+        cv.style.width = fs.w + 'px'; cv.style.height = fs.h + 'px';
+      }
+      S.base = { canvas: off, vw: vw, vh: vh };
+      cv.width = off.width; cv.height = off.height;
+      $('previewLoading').hidden = true;
+      drawPreview();
+    } catch (e) {
+      if (e && e.name === 'RenderingCancelledException') return;
+      if (id !== renderId) return;
+      $('previewLoading').hidden = true;
+      $('previewNote').textContent = 'This page could not be previewed, but the watermark can still be applied.';
+    }
+  }
+
+  function drawWatermarkPreview(ctx, k, vw, vh) {
+    var d = wmDims(vw, textW);
+    var items = computeLayout(vw, vh, { w: d.w, h: d.h, angle: S.angle, position: S.position, gap: S.gap });
+    ctx.save();
+    ctx.globalAlpha = S.opacity / 100;
+    var rot = -S.angle * Math.PI / 180;
+    for (var i = 0; i < items.length; i++) {
+      ctx.save();
+      ctx.translate(items[i].cx * k, (vh - items[i].cy) * k);
+      ctx.rotate(rot);
+      if (d.mode === 'image') {
+        ctx.drawImage(S.img.el, -d.w / 2 * k, -d.h / 2 * k, d.w * k, d.h * k);
+      } else {
+        ctx.fillStyle = S.color;
+        ctx.textAlign = 'center';
+        ctx.font = (S.bold ? 'bold ' : '') + (S.size * k) + 'px ' + STACK;
+        if (d.mode === 'vector') { ctx.textBaseline = 'alphabetic'; ctx.fillText(S.text, 0, d.h / 2 * k); }
+        else { ctx.textBaseline = 'middle'; ctx.fillText(S.text, 0, 0); }
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawPreview() {
+    var base = S.base;
+    if (!base) return;
+    var cv = $('previewCanvas');
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(base.canvas, 0, 0);
+    var applied = selectionHas(S.previewPage);
+    if (applied && wmReady()) drawWatermarkPreview(ctx, cv.width / base.vw, base.vw, base.vh);
+    var note = '';
+    if (!S.pdfDoc) note = 'Sample page. Upload a PDF to preview your own.';
+    else if (!applied) note = 'Page ' + S.previewPage + ' is outside your page selection, so it will not be watermarked.';
+    else if (!wmReady()) note = S.type === 'text' ? 'Type some text to see the watermark.' : 'Choose an image to see the watermark.';
+    $('previewNote').textContent = note;
+  }
+  function schedulePreview() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(function () { rafId = 0; drawPreview(); });
+  }
+
+  /* ---------- Controls -> state ---------- */
+  function configureSizeSlider() {
+    var r = $('sizeRange');
+    if (S.type === 'text') {
+      $('sizeLabel').textContent = 'Font size';
+      r.min = 8; r.max = 240; r.value = S.size;
+    } else {
+      $('sizeLabel').textContent = 'Image scale';
+      r.min = 5; r.max = 100; r.value = S.scale;
+    }
+  }
+  function readControls() {
+    S.type = $('typeImage').checked ? 'image' : 'text';
+    S.text = $('textInput').value;
+    S.bold = $('boldChk').checked;
+    S.color = $('colorInput').value;
+    var v = +$('sizeRange').value;
+    if (S.type === 'text') S.size = v; else S.scale = v;
+    S.opacity = +$('opacityRange').value;
+    S.angle = +$('rotRange').value;
+    var pos = document.querySelector('input[name="pos"]:checked');
+    S.position = pos ? pos.value : 'center';
+    S.gap = +$('gapRange').value;
+    S.pagesMode = $('pagesSome').checked ? 'some' : 'all';
+    S.pagesText = $('pagesInput').value;
+  }
+
+  function refresh(rebase) {
+    readControls();
+    $('textPane').hidden = S.type !== 'text';
+    $('imagePane').hidden = S.type !== 'image';
+    $('colorHex').textContent = S.color.toUpperCase();
+    $('sizeVal').textContent = S.type === 'text' ? S.size + ' pt' : S.scale + '% of page width';
+    $('opacityVal').textContent = S.opacity + '%';
+    $('rotVal').textContent = S.angle + '\u00B0';
+    $('gapRow').hidden = S.position !== 'tiled';
+    $('gapVal').textContent = S.gap + ' pt';
+    $('pagesRow').hidden = S.pagesMode !== 'some';
+
+    // Pages message + validity
+    var sel = getSelection();
+    var pagesOK = !sel.error;
+    $('pagesInput').setAttribute('aria-invalid', pagesOK ? 'false' : 'true');
+    var pm = $('pagesMsg');
+    if (!pagesOK) { pm.textContent = sel.error; pm.style.color = 'var(--danger)'; }
+    else {
+      pm.style.color = 'var(--muted)';
+      pm.textContent = S.pdfDoc
+        ? (sel.pages.length + ' of ' + S.pageCount + ' page' + (S.pageCount === 1 ? '' : 's') + ' will be watermarked.')
+        : 'Upload a PDF to choose pages.';
+    }
+
+    // Pager
+    var hasDoc = !!S.pdfDoc;
+    $('prevBtn').disabled = !hasDoc || S.previewPage <= 1;
+    $('nextBtn').disabled = !hasDoc || S.previewPage >= S.pageCount;
+    $('pageLabel').textContent = hasDoc ? 'Page ' + S.previewPage + ' of ' + S.pageCount : 'Sample page';
+
+    // Download
+    $('downloadBtn').disabled = S.busy || !hasDoc || !pagesOK || !wmReady();
+
+    if (rebase) renderBase(); else schedulePreview();
+  }
+
+  /* ---------- Building the output PDF ---------- */
+  function normRot(a) {
+    a = ((a % 360) + 360) % 360;
+    return (a === 90 || a === 180 || a === 270) ? a : 0;
+  }
+
+  async function renderTextPng(d) {
+    var k = Math.max(1, Math.min(4, 3000 / d.w));
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(d.w * k)); c.height = Math.max(1, Math.ceil(d.h * k));
+    var x = c.getContext('2d');
+    x.fillStyle = S.color; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = (S.bold ? 'bold ' : '') + (S.size * k) + 'px ' + STACK;
+    x.fillText(S.text, c.width / 2, c.height / 2);
+    var blob = await new Promise(function (res) { c.toBlob(res, 'image/png'); });
+    if (!blob) throw new Error('png');
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+
+  async function buildPdf(onProgress) {
+    var doc = await PDFDocument.load(S.pdfBytes);
+    var pages = doc.getPages();
+    var sel = getSelection();
+    var color = hexToRgb01(S.color);
+    var opacity = S.opacity / 100;
+    var font = null, embImg = null, rasterBytes = null;
+
+    rasterOnly = false;
+    try {
+      if (S.type === 'text') {
+        font = await doc.embedFont(S.bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica);
+        if (!WINANSI.test(S.text)) rasterOnly = true;
+        else { try { font.encodeText(S.text); } catch (e) { rasterOnly = true; } }
+        if (rasterOnly) {
+          var dr = wmDims(0, textW);
+          embImg = await doc.embedPng(await renderTextPng(dr));
+        }
+      } else {
+        embImg = S.img.kind === 'png' ? await doc.embedPng(S.img.bytes) : await doc.embedJpg(S.img.bytes);
+      }
+
+      var pdfTextW = function (t, bold) { return font.widthOfTextAtSize(t, 100) / 100; };
+      var total = sel.pages.length;
+      for (var idx = 0; idx < total; idx++) {
+        var page = pages[sel.pages[idx] - 1];
+        var cb = page.getCropBox();
+        var R = normRot(page.getRotation().angle);
+        var sideways = R === 90 || R === 270;
+        var vw = sideways ? cb.height : cb.width, vh = sideways ? cb.width : cb.height;
+        var d = wmDims(vw, S.type === 'text' && !rasterOnly ? pdfTextW : textW);
+        var items = computeLayout(vw, vh, { w: d.w, h: d.h, angle: S.angle, position: S.position, gap: S.gap });
+        var phi = S.angle + R, rad = phi * Math.PI / 180;
+        var cosP = Math.cos(rad), sinP = Math.sin(rad);
+        var lx = -d.w / 2, ly = -d.h / 2;
+        for (var i = 0; i < items.length; i++) {
+          var vx = items[i].cx, vy = items[i].cy, ux, uy;
+          if (R === 90) { ux = cb.width - vy; uy = vx; }
+          else if (R === 180) { ux = cb.width - vx; uy = cb.height - vy; }
+          else if (R === 270) { ux = vy; uy = cb.height - vx; }
+          else { ux = vx; uy = vy; }
+          ux += cb.x; uy += cb.y;
+          var ox = ux + lx * cosP - ly * sinP;
+          var oy = uy + lx * sinP + ly * cosP;
+          if (d.mode === 'vector') {
+            page.drawText(S.text, { x: ox, y: oy, size: S.size, font: font, color: rgb(color.r, color.g, color.b), opacity: opacity, rotate: degrees(phi) });
+          } else {
+            page.drawImage(embImg, { x: ox, y: oy, width: d.w, height: d.h, rotate: degrees(phi), opacity: opacity });
+          }
+        }
+        if (idx % 4 === 3) { onProgress((idx + 1) / total); await new Promise(function (r) { setTimeout(r, 0); }); }
+      }
+      onProgress(1);
+      return await doc.save();
+    } finally {
+      rasterOnly = false;
+    }
+  }
+
+  /* ---------- Saving ---------- */
+  async function saveFile(name, bytes) {
+    var dl = null;
+    try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
+    if (dl) {
+      try { await dl.save({ filename: name, data: bytes }); return 'saved'; }
+      catch (e) {
+        var code = e && e.code;
+        if (code === 'declined') return 'declined';
+        if (code === 'host_unavailable') throw new Error('This app cannot save files. Open the page in a web browser or on a computer to download your PDF.');
+        if (code === 'rate_limited') throw new Error('A save prompt is already open. Respond to it, then try again.');
+        if (code === 'too_large') throw new Error('The finished PDF is too large to save from here. Try watermarking fewer pages.');
+        throw new Error('The file could not be saved. Please try again.');
+      }
+    }
+    // Standalone fallback (page opened outside the viewer): a normal browser download.
+    var url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    return 'fallback';
+  }
+
+  async function onDownload() {
+    if (S.busy) return;
+    readControls();
+    var sel = getSelection();
+    if (!S.pdfDoc || sel.error || !wmReady()) return;
+    hideBanner();
+    S.busy = true;
+    $('downloadBtn').disabled = true;
+    $('downloadLabel').textContent = 'Adding watermark…';
+    var status = $('dlStatus');
+    status.textContent = 'Working on your PDF. This stays on your device.';
+    try {
+      var bytes = await buildPdf(function (p) { status.textContent = 'Watermarking pages… ' + Math.round(p * 100) + '%'; });
+      var base = S.fileName.replace(/\.pdf$/i, '') || 'document';
+      var result = await saveFile(base + '-watermarked.pdf', bytes);
+      if (result === 'saved') status.textContent = 'Saved ' + sel.pages.length + ' watermarked page' + (sel.pages.length === 1 ? '' : 's') + '.';
+      else if (result === 'declined') status.textContent = 'Save cancelled. Your settings are still here if you want to try again.';
+      else status.textContent = 'Your download should start now. If nothing happens, open this page in a regular browser tab.';
+    } catch (e) {
+      status.textContent = '';
+      var m = (e && e.message) || '';
+      if (e && (e.name === 'EncryptedPDFError' || /encrypt/i.test(m))) showBanner('This PDF is encrypted or password protected, so it cannot be modified. Remove the protection and upload it again.');
+      else if (/cannot save|prompt is already|too large|could not be saved/.test(m)) showBanner(m);
+      else showBanner('The watermarked PDF could not be created. The file may be damaged or use features this tool cannot edit.');
+    } finally {
+      S.busy = false;
+      $('downloadLabel').textContent = 'Download Watermarked PDF';
+      refresh();
+    }
+  }
+
+  /* ---------- Wiring ---------- */
+  $('pdfInput').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    loadFile(f);
+  });
+  $('imgInput').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    loadImage(f);
+  });
+
+  var dz = $('dropzone');
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('drag'); });
+  });
+  ['dragleave', 'dragend'].forEach(function (ev) {
+    dz.addEventListener(ev, function () { dz.classList.remove('drag'); });
+  });
+  dz.addEventListener('drop', function (e) {
+    e.preventDefault(); dz.classList.remove('drag');
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    loadFile(f);
+  });
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); });
+
+  document.querySelectorAll('input[name="wmType"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      // Save the slider value under the type we are leaving, then switch.
+      var cur = +$('sizeRange').value;
+      if (S.type === 'text') S.size = cur; else S.scale = cur;
+      S.type = $('typeImage').checked ? 'image' : 'text';
+      configureSizeSlider();
+      refresh();
+    });
+  });
+  ['textInput', 'boldChk', 'colorInput', 'sizeRange', 'opacityRange', 'rotRange', 'gapRange', 'pagesInput'].forEach(function (id) {
+    $(id).addEventListener('input', function () { refresh(); });
+  });
+  document.querySelectorAll('input[name="pos"], input[name="pages"]').forEach(function (r) {
+    r.addEventListener('change', function () { refresh(); });
+  });
+  function setAngle(v) { $('rotRange').value = v; refresh(); }
+  $('presetDiag').addEventListener('click', function () { setAngle(45); });
+  $('presetNeg').addEventListener('click', function () { setAngle(-45); });
+  $('presetZero').addEventListener('click', function () { setAngle(0); });
+
+  $('prevBtn').addEventListener('click', function () { if (S.previewPage > 1) { S.previewPage--; refresh(true); } });
+  $('nextBtn').addEventListener('click', function () { if (S.previewPage < S.pageCount) { S.previewPage++; refresh(true); } });
+  $('downloadBtn').addEventListener('click', onDownload);
+
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(renderBase, 160);
+  });
+
+  /* ---------- Start ---------- */
+  configureSizeSlider();
+  refresh(true);
+})();
+</script>
+</body>
+</html>
