@@ -940,3 +940,31 @@
 </script>
 </body>
 </html>
+<!-- Support Developer (UPI) Section -->
+<div style="text-align: center; margin: 24px 0;">
+  <button onclick="document.getElementById('upiModal').style.display='flex'" 
+          style="background-color: #0f766e; color: white; border: none; padding: 11px 22px; border-radius: 8px; font-family: sans-serif; font-size: 15px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.15);">
+    ❤️ Support Developer (UPI)
+  </button>
+</div>
+
+<div id="upiModal" onclick="if(event.target===this) this.style.display='none'" 
+     style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
+  <div style="background: #ffffff; padding: 24px; border-radius: 14px; max-width: 320px; width: 100%; text-align: center; font-family: sans-serif; position: relative; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+    <button onclick="document.getElementById('upiModal').style.display='none'" 
+            style="position: absolute; top: 10px; right: 12px; background: none; border: none; font-size: 22px; cursor: pointer; color: #555;">&times;</button>
+    <h3 style="margin: 0 0 6px; color: #111; font-size: 18px;">Support Somedeb Dey</h3>
+    <p style="margin: 0 0 12px; color: #555; font-size: 13px;">UPI ID: <strong>9734528295@mbkns</strong></p>
+    <img src="file_0000000005508211b83b4aec7d6bf1de.png" alt="UPI QR Code" style="width: 100%; max-width: 220px; border-radius: 8px; border: 1px solid #eee;">
+    <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 8px;">
+      <a href="upi://pay?pa=9734528295@mbkns&pn=Somedeb%20Dey&cu=INR" 
+         style="display: block; background-color: #0f766e; color: white; padding: 10px 16px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 600;">
+        📲 Pay via UPI App
+      </a>
+      <button onclick="navigator.clipboard.writeText('9734528295@mbkns'); this.innerText='✅ UPI ID Copied!';" 
+              style="background-color: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;">
+        📋 Copy UPI ID
+      </button>
+    </div>
+  </div>
+</div>
